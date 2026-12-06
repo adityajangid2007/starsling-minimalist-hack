@@ -34,5 +34,3 @@ Entirely playable with **one button**:
 - **Natural Spin Preservation:** Uses the 2D cross product of radius and velocity (`rx * vy - ry * vx`) so the probe always enters orbit smoothly without reversing direction.
 - **Procedural Web Audio:** Zero `.mp3` or `.wav` files — all tether hums, pentatonic combo chimes, Stardust arpeggios, wall bounces, and crash effects are synthesized in real time via `AudioContext`.
 - **100% Offline:** Zero CDNs, zero external fonts, zero images, zero network requests.
-
-## Run Locally & Verify File Size
