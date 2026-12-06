@@ -36,13 +36,3 @@ Entirely playable with **one button**:
 - **100% Offline:** Zero CDNs, zero external fonts, zero images, zero network requests.
 
 ## Run Locally & Verify File Size
-
-No build step or server required:
-
-```bash
-# Clone the repo
-git clone [https://github.com/](https://github.com/)<your-github-username>/<your-repo-name>.git
-cd <your-repo-name>
-
-# Verify single-file size (under 100 KB)
-wc -c index.html
