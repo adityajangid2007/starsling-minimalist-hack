@@ -3,7 +3,7 @@
 > **Minimalist Hack Submission** | **Track:** One Button Wonder *(also meets The 100KB Club & Offline Survivor)*  
 > **Total Size:** `36,942 bytes` (`36.08 KB`) • **Files:** `1` (`index.html`) • **External Dependencies:** `0` • **Offline Ready:** `100%`
 
-**Play Live:** `https://<your-github-username>.github.io/<your-repo-name>/`
+**Play Live:** (https://github.com/adityajangid2007/starsling-minimalist-hack)
 
 ---
 
