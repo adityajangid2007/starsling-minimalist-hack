@@ -1,0 +1,1082 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>STARSLING — One-Button Orbital Physics</title>
+<style>
+  :root {
+    --bg: #070b14;
+    --panel: rgba(11, 18, 34, 0.86);
+    --border: rgba(120, 210, 255, 0.22);
+    --cyan: #38e8ff;
+    --amber: #ffb830;
+    --rose: #ff4d6d;
+    --text: #eef6ff;
+    --muted: #8ea4c8;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; user-select: none; }
+  html, body {
+    width: 100%; height: 100%; overflow: hidden;
+    background: var(--bg); color: var(--text);
+    font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    touch-action: none;
+  }
+  #game { display: block; width: 100%; height: 100%; cursor: pointer; }
+
+  .hud {
+    position: fixed; top: 0; left: 0; right: 0;
+    display: flex; justify-content: space-between; align-items: flex-start;
+    padding: 14px 18px; pointer-events: none; z-index: 10;
+  }
+  .hud-left { display: flex; flex-direction: column; gap: 4px; }
+  .score-val {
+    font-size: clamp(28px, 5vw, 40px); font-weight: 800; letter-spacing: -0.03em;
+    line-height: 1; text-shadow: 0 0 18px rgba(56, 232, 255, 0.45);
+  }
+  .sub-stats {
+    display: flex; align-items: center; gap: 10px;
+    font-size: 12px; font-weight: 600; color: var(--muted); letter-spacing: 0.06em; text-transform: uppercase;
+  }
+  .combo-pill {
+    display: inline-block; padding: 2px 8px; border-radius: 999px;
+    background: rgba(255, 184, 48, 0.18); border: 1px solid rgba(255, 184, 48, 0.55);
+    color: var(--amber); font-weight: 800; font-size: 12px;
+    opacity: 0; transform: scale(0.85); transition: opacity 0.18s, transform 0.18s;
+  }
+  .combo-pill.show { opacity: 1; transform: scale(1); }
+
+  .hud-right { display: flex; gap: 8px; pointer-events: auto; }
+  .icon-btn {
+    width: 40px; height: 40px; border-radius: 12px;
+    background: var(--panel); border: 1px solid var(--border);
+    color: var(--text); font-size: 17px; cursor: pointer;
+    display: grid; place-items: center; backdrop-filter: blur(8px);
+    transition: transform 0.12s, border-color 0.15s, background 0.15s;
+  }
+  .icon-btn:hover { border-color: var(--cyan); background: rgba(20, 34, 62, 0.92); }
+  .icon-btn:active { transform: scale(0.93); }
+
+  .overlay {
+    position: fixed; inset: 0; display: grid; place-items: center;
+    padding: 20px; z-index: 20; pointer-events: auto;
+    background: radial-gradient(circle at 50% 42%, rgba(12, 22, 44, 0.45), rgba(5, 8, 16, 0.82));
+    transition: opacity 0.25s ease;
+  }
+  .overlay.hidden { opacity: 0; pointer-events: none; }
+
+  .card {
+    width: 100%; max-width: 390px;
+    background: var(--panel); border: 1px solid var(--border);
+    border-radius: 22px; padding: 28px 24px 24px;
+    text-align: center; backdrop-filter: blur(14px);
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  }
+  .badge {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 4px 11px; border-radius: 999px; margin-bottom: 12px;
+    font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase;
+    color: var(--cyan); background: rgba(56, 232, 255, 0.1);
+    border: 1px solid rgba(56, 232, 255, 0.28);
+  }
+  .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--cyan); box-shadow: 0 0 8px var(--cyan); }
+  h1 {
+    font-size: clamp(32px, 8vw, 44px); font-weight: 900; letter-spacing: 0.12em;
+    background: linear-gradient(135deg, #ffffff 0%, #7ceeff 55%, #ffb830 100%);
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+    margin-bottom: 6px;
+  }
+  .tagline { font-size: 14px; color: var(--muted); line-height: 1.5; margin-bottom: 20px; }
+
+  .legend {
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px;
+    margin-bottom: 20px; text-align: center;
+  }
+  .leg-item {
+    padding: 9px 6px; border-radius: 12px;
+    background: rgba(255, 255, 255, 0.03); border: 1px solid rgba(255, 255, 255, 0.06);
+  }
+  .leg-dot {
+    width: 11px; height: 11px; border-radius: 50%; margin: 0 auto 6px;
+  }
+  .leg-title { font-size: 11px; font-weight: 700; color: var(--text); }
+  .leg-sub { font-size: 10px; color: var(--muted); margin-top: 2px; }
+
+  .stats-grid {
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px;
+    margin: 16px 0 20px;
+  }
+  .stat-box {
+    padding: 10px 6px; border-radius: 12px;
+    background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(255, 255, 255, 0.08);
+  }
+  .stat-num { font-size: 20px; font-weight: 800; color: var(--text); }
+  .stat-lbl { font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; margin-top: 2px; }
+
+  .primary-btn {
+    width: 100%; padding: 15px 20px; border: none; border-radius: 14px;
+    background: linear-gradient(135deg, #25d6ff, #0095ff);
+    color: #03101f; font-size: 15px; font-weight: 800; letter-spacing: 0.05em;
+    text-transform: uppercase; cursor: pointer;
+    box-shadow: 0 10px 28px rgba(0, 174, 255, 0.35);
+    transition: transform 0.12s, box-shadow 0.15s;
+  }
+  .primary-btn:hover { transform: translateY(-1px); box-shadow: 0 14px 32px rgba(0, 174, 255, 0.48); }
+  .primary-btn:active { transform: scale(0.98); }
+
+  .mode-row {
+    display: flex; justify-content: center; gap: 8px; margin-top: 12px;
+  }
+  .chip {
+    padding: 6px 12px; border-radius: 999px; font-size: 11px; font-weight: 700;
+    background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(255, 255, 255, 0.1);
+    color: var(--muted); cursor: pointer; transition: all 0.15s;
+  }
+  .chip.active {
+    background: rgba(56, 232, 255, 0.16); border-color: var(--cyan); color: var(--cyan);
+  }
+  .hint { font-size: 11px; color: var(--muted); margin-top: 14px; opacity: 0.85; }
+
+  .live-prompt {
+    position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%);
+    padding: 8px 16px; border-radius: 999px; pointer-events: none; z-index: 12;
+    background: rgba(8, 14, 28, 0.78); border: 1px solid rgba(56, 232, 255, 0.35);
+    font-size: 12px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase;
+    color: var(--cyan); opacity: 0; transition: opacity 0.25s;
+    white-space: nowrap;
+  }
+  .live-prompt.show { opacity: 1; }
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+
+<div class="hud">
+  <div class="hud-left">
+    <div class="score-val" id="scoreVal">0</div>
+    <div class="sub-stats">
+      <span id="bestLabel">BEST 0</span>
+      <span class="combo-pill" id="comboPill">x2 CHAIN</span>
+    </div>
+  </div>
+  <div class="hud-right">
+    <button class="icon-btn" id="muteBtn" title="Toggle Sound" aria-label="Toggle Sound">&#x1F50A;</button>
+  </div>
+</div>
+
+<div class="live-prompt" id="livePrompt">HOLD SPACE / CLICK TO TETHER</div>
+
+<div class="overlay" id="startOverlay">
+  <div class="card">
+    <div class="badge"><span class="dot"></span>One Button &bull; 100% Offline &bull; 36 KB</div>
+    <h1>STARSLING</h1>
+    <p class="tagline">Hold to lock onto gravity anchors. Release to slingshot across the cosmos. One button does it all.</p>
+    <div class="legend">
+      <div class="leg-item">
+        <div class="leg-dot" style="background:#38e8ff;box-shadow:0 0 10px #38e8ff"></div>
+        <div class="leg-title">Pulsar</div>
+        <div class="leg-sub">Steady orbit</div>
+      </div>
+      <div class="leg-item">
+        <div class="leg-dot" style="background:#ffb830;box-shadow:0 0 10px #ffb830"></div>
+        <div class="leg-title">Booster</div>
+        <div class="leg-sub">Hyper sling</div>
+      </div>
+      <div class="leg-item">
+        <div class="leg-dot" style="background:#ff4d6d;box-shadow:0 0 10px #ff4d6d"></div>
+        <div class="leg-title">Unstable</div>
+        <div class="leg-sub">Release fast!</div>
+      </div>
+    </div>
+    <button class="primary-btn" id="startBtn">Launch Probe</button>
+    <div class="mode-row">
+      <button class="chip active" id="modeEndless">Endless</button>
+      <button class="chip" id="modeDaily">Daily Seed</button>
+    </div>
+    <p class="hint">Controls: Hold &amp; release <strong>Spacebar</strong>, <strong>Click</strong>, or <strong>Touch</strong></p>
+  </div>
+</div>
+
+<div class="overlay hidden" id="overOverlay">
+  <div class="card">
+    <div class="badge" id="overBadge"><span class="dot"></span>Signal Lost</div>
+    <h1 style="font-size:34px;letter-spacing:0.08em">RUN COMPLETE</h1>
+    <p class="tagline" id="overReason">Drifted past the event horizon.</p>
+    <div class="stats-grid">
+      <div class="stat-box"><div class="stat-num" id="finalScore">0</div><div class="stat-lbl">Score</div></div>
+      <div class="stat-box"><div class="stat-num" id="finalBest">0</div><div class="stat-lbl">Best</div></div>
+      <div class="stat-box"><div class="stat-num" id="finalCombo">x1</div><div class="stat-lbl">Max Chain</div></div>
+    </div>
+    <button class="primary-btn" id="retryBtn">Sling Again</button>
+    <div class="mode-row">
+      <button class="chip active" id="overEndless">Endless</button>
+      <button class="chip" id="overDaily">Daily Seed</button>
+    </div>
+    <p class="hint">Press <strong>Space</strong> or tap to relaunch</p>
+  </div>
+</div>
+
+<script>
+(() => {
+  'use strict';
+
+  const canvas = document.getElementById('game');
+  const ctx = canvas.getContext('2d');
+  const scoreVal = document.getElementById('scoreVal');
+  const bestLabel = document.getElementById('bestLabel');
+  const comboPill = document.getElementById('comboPill');
+  const livePrompt = document.getElementById('livePrompt');
+  const startOverlay = document.getElementById('startOverlay');
+  const overOverlay = document.getElementById('overOverlay');
+  const overBadge = document.getElementById('overBadge');
+  const overReason = document.getElementById('overReason');
+  const finalScore = document.getElementById('finalScore');
+  const finalBest = document.getElementById('finalBest');
+  const finalCombo = document.getElementById('finalCombo');
+  const startBtn = document.getElementById('startBtn');
+  const retryBtn = document.getElementById('retryBtn');
+  const muteBtn = document.getElementById('muteBtn');
+  const modeEndless = document.getElementById('modeEndless');
+  const modeDaily = document.getElementById('modeDaily');
+  const overEndless = document.getElementById('overEndless');
+  const overDaily = document.getElementById('overDaily');
+
+  // Safe localStorage wrapper
+  const store = {
+    get(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : v; } catch { return d; } },
+    set(k, v) { try { localStorage.setItem(k, String(v)); } catch {} }
+  };
+
+  // Seeded PRNG (Mulberry32) for Daily Seed mode
+  function mulberry32(a) {
+    return function() {
+      let t = a += 0x6D2B79F5;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  function getDailySeed() {
+    const d = new Date();
+    return d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate();
+  }
+
+  // Procedural Web Audio Synthesizer (zero external files)
+  let audioCtx = null;
+  let muted = store.get('starsling_muted', '0') === '1';
+  const SCALE = [261.63, 293.66, 329.63, 392.00, 440.00, 523.25, 587.33, 659.25, 783.99, 880.00];
+
+  function updateMuteIcon() {
+    muteBtn.innerHTML = muted ? '&#x1F507;' : '&#x1F50A;';
+  }
+  updateMuteIcon();
+
+  function initAudio() {
+    if (!audioCtx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (AC) audioCtx = new AC();
+    }
+    if (audioCtx && audioCtx.state === 'suspended') {
+      audioCtx.resume().catch(() => {});
+    }
+  }
+
+  function playTone(freq, dur, type = 'sine', vol = 0.12, slide = 1) {
+    if (muted || !audioCtx) return;
+    try {
+      const now = audioCtx.currentTime;
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, now);
+      if (slide !== 1) osc.frequency.exponentialRampToValueAtTime(Math.max(40, freq * slide), now + dur);
+      gain.gain.setValueAtTime(0.001, now);
+      gain.gain.linearRampToValueAtTime(vol, now + 0.012);
+      gain.gain.exponentialRampToValueAtTime(0.0008, now + dur);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start(now);
+      osc.stop(now + dur + 0.02);
+    } catch {}
+  }
+
+  function sfxTether(kind) {
+    const base = kind === 'boost' ? 330 : kind === 'unstable' ? 220 : 262;
+    playTone(base, 0.14, 'triangle', 0.11, 1.25);
+  }
+  function sfxRelease(combo, boosted) {
+    const note = SCALE[Math.min(SCALE.length - 1, combo % SCALE.length)];
+    playTone(note, 0.22, 'sine', 0.13, boosted ? 1.5 : 1.18);
+    if (boosted) playTone(note * 1.5, 0.26, 'triangle', 0.08, 1.25);
+  }
+  function sfxShard(combo) {
+    const idx = Math.min(SCALE.length - 2, (combo + 2) % (SCALE.length - 1));
+    playTone(SCALE[idx] * 2, 0.16, 'sine', 0.1, 1.05);
+    setTimeout(() => playTone(SCALE[idx + 1] * 2, 0.18, 'sine', 0.09, 1.04), 55);
+  }
+  function sfxBounce() {
+    playTone(150, 0.11, 'triangle', 0.09, 0.72);
+  }
+  function sfxCrash() {
+    playTone(140, 0.42, 'sawtooth', 0.14, 0.25);
+    playTone(88, 0.48, 'triangle', 0.14, 0.35);
+  }
+
+  // World constants
+  const WORLD_W = 460;
+  const GRAVITY = 210;
+  const MAX_SPEED = 690;
+  const MIN_ORBIT_R = 46;
+  const MAX_ORBIT_R = 138;
+  const CAPTURE_R = 235;
+
+  // Game state
+  let W = 0, H = 0, scale = 1, offsetX = 0;
+  let state = 'title'; // 'title' | 'playing' | 'over'
+  let mode = 'endless'; // 'endless' | 'daily'
+  let rng = Math.random;
+  let holding = false;
+  let score = 0;
+  let bestEndless = parseInt(store.get('starsling_best_endless', '0'), 10) || 0;
+  let bestDaily = parseInt(store.get('starsling_best_daily_' + getDailySeed(), '0'), 10) || 0;
+  let combo = 1;
+  let maxCombo = 1;
+  let shardsCollected = 0;
+  let highestAnchorId = 0;
+  let camY = 0;
+  let shake = 0;
+  let hitstop = 0;
+  let overAt = 0;
+  let time = 0;
+  let tutStep = 0; // 0: hold, 1: release, 2: done
+
+  let probe = null;
+  let anchors = [];
+  let shards = [];
+  let particles = [];
+  let floaters = [];
+  let trail = [];
+  let stars = [];
+  let nextAnchorId = 0;
+  let topSpawnY = 0;
+
+  function currentBest() { return mode === 'daily' ? bestDaily : bestEndless; }
+  function saveBest(val) {
+    if (mode === 'daily') {
+      if (val > bestDaily) { bestDaily = val; store.set('starsling_best_daily_' + getDailySeed(), val); }
+    } else {
+      if (val > bestEndless) { bestEndless = val; store.set('starsling_best_endless', val); }
+    }
+  }
+
+  function syncModeUI() {
+    const isD = mode === 'daily';
+    modeEndless.classList.toggle('active', !isD);
+    modeDaily.classList.toggle('active', isD);
+    overEndless.classList.toggle('active', !isD);
+    overDaily.classList.toggle('active', isD);
+    bestLabel.textContent = (isD ? 'DAILY BEST ' : 'BEST ') + currentBest();
+  }
+  syncModeUI();
+
+  function initStars() {
+    stars = [];
+    for (let i = 0; i < 95; i++) {
+      stars.push({
+        x: Math.random(),
+        y: Math.random(),
+        r: Math.random() * 1.6 + 0.4,
+        depth: Math.random() * 0.45 + 0.1,
+        tw: Math.random() * Math.PI * 2
+      });
+    }
+  }
+  initStars();
+
+  function resize() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    W = window.innerWidth;
+    H = window.innerHeight;
+    canvas.width = Math.floor(W * dpr);
+    canvas.height = Math.floor(H * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    scale = Math.min(W / WORLD_W, H / 720);
+    scale = Math.max(0.68, Math.min(scale, 1.35));
+    offsetX = W * 0.5;
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  function toScreenX(wx) { return offsetX + wx * scale; }
+  function toScreenY(wy) { return H * 0.66 + (wy - camY) * scale; }
+
+  function spawnParticles(wx, wy, color, count, speed = 170) {
+    for (let i = 0; i < count; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const sp = (0.3 + Math.random() * 0.9) * speed;
+      particles.push({
+        x: wx, y: wy,
+        vx: Math.cos(a) * sp, vy: Math.sin(a) * sp,
+        life: 0.35 + Math.random() * 0.38,
+        maxLife: 0.73,
+        r: 1.8 + Math.random() * 2.6,
+        color
+      });
+    }
+  }
+
+  function addFloater(wx, wy, text, color) {
+    floaters.push({ x: wx, y: wy, text, color, life: 0.95, maxLife: 0.95 });
+  }
+
+  function spawnNextAnchor() {
+    const id = nextAnchorId++;
+    const gap = id === 0 ? 0 : 185 + rng() * 55;
+    topSpawnY -= gap;
+    const prev = anchors[anchors.length - 1];
+    let x = 0;
+    if (id === 0) {
+      x = 0;
+    } else if (id === 1) {
+      x = 78;
+    } else {
+      const side = prev.x >= 0 ? -1 : 1;
+      const mag = 52 + rng() * 112;
+      x = side * mag;
+    }
+
+    // Choose anchor type with progressive difficulty
+    let kind = 'normal';
+    if (id >= 3) {
+      const roll = rng();
+      const unstableChance = Math.min(0.28, 0.08 + id * 0.008);
+      const boostChance = 0.22;
+      if (roll < unstableChance) kind = 'unstable';
+      else if (roll < unstableChance + boostChance) kind = 'boost';
+    }
+
+    const anchor = {
+      id, x, y: topSpawnY,
+      kind,
+      radius: kind === 'boost' ? 14 : 12,
+      visited: id === 0,
+      charge: 0, // for unstable timer
+      pulse: rng() * Math.PI * 2
+    };
+    anchors.push(anchor);
+
+    // Spawn a Stardust Shard along a rewarding arc between prev and this anchor
+    if (prev && id >= 1 && (id === 1 || rng() < 0.72)) {
+      const midX = (prev.x + x) * 0.5 + (rng() - 0.5) * 95;
+      const clampedX = Math.max(-WORLD_W * 0.41, Math.min(WORLD_W * 0.41, midX));
+      const midY = (prev.y + anchor.y) * 0.5;
+      shards.push({ x: clampedX, y: midY, collected: false, phase: rng() * Math.PI * 2 });
+    }
+  }
+
+  function resetGame() {
+    rng = mode === 'daily' ? mulberry32(getDailySeed()) : Math.random;
+    score = 0;
+    combo = 1;
+    maxCombo = 1;
+    shardsCollected = 0;
+    highestAnchorId = 0;
+    nextAnchorId = 0;
+    topSpawnY = 0;
+    anchors = [];
+    shards = [];
+    particles = [];
+    floaters = [];
+    trail = [];
+    shake = 0;
+    hitstop = 0;
+    tutStep = 0;
+    holding = false;
+
+    for (let i = 0; i < 12; i++) spawnNextAnchor();
+
+    // Start probe already gently orbiting Anchor #0 so launch feels immediate & safe
+    const a0 = anchors[0];
+    const startR = 76;
+    probe = {
+      x: a0.x + startR,
+      y: a0.y,
+      vx: 0,
+      vy: -320,
+      tether: a0,
+      angle: 0,
+      orbitR: startR,
+      dir: -1, // counter-clockwise upward launch on right side
+      angSpeed: 3.1,
+      lastAnchorId: 0,
+      bounced: false
+    };
+    camY = a0.y - 40;
+    updateHUD();
+  }
+
+  function updateHUD() {
+    scoreVal.textContent = score;
+    bestLabel.textContent = (mode === 'daily' ? 'DAILY BEST ' : 'BEST ') + Math.max(score, currentBest());
+    if (combo >= 2) {
+      comboPill.textContent = 'x' + combo + ' CHAIN';
+      comboPill.classList.add('show');
+    } else {
+      comboPill.classList.remove('show');
+    }
+  }
+
+  function startGame() {
+    initAudio();
+    resetGame();
+    state = 'playing';
+    startOverlay.classList.add('hidden');
+    overOverlay.classList.add('hidden');
+    livePrompt.textContent = 'RELEASE TO SLINGSHOT UPWARD';
+    livePrompt.classList.add('show');
+    holding = true; // Starts tethered on Anchor 0; releasing flings!
+    sfxTether('normal');
+  }
+
+  function endGame(reason) {
+    if (state !== 'playing') return;
+    state = 'over';
+    holding = false;
+    overAt = performance.now();
+    shake = 14;
+    sfxCrash();
+    spawnParticles(probe.x, probe.y, '#ff4d6d', 28, 260);
+    livePrompt.classList.remove('show');
+
+    const prevBest = currentBest();
+    saveBest(score);
+    const isNewBest = score > prevBest && score > 0;
+    overBadge.innerHTML = '<span class="dot"></span>' + (isNewBest ? 'New High Score!' : (mode === 'daily' ? 'Daily Run' : 'Signal Lost'));
+    overReason.textContent = reason;
+    finalScore.textContent = score;
+    finalBest.textContent = currentBest();
+    finalCombo.textContent = 'x' + maxCombo;
+    syncModeUI();
+    overOverlay.classList.remove('hidden');
+  }
+
+  function findBestAnchor() {
+    let best = null;
+    let bestScore = Infinity;
+    for (const a of anchors) {
+      if (a.id === probe.lastAnchorId && probe.vy < -80) continue; // avoid re-grabbing anchor we just flung off going upward
+      const dx = a.x - probe.x;
+      const dy = a.y - probe.y;
+      const dist = Math.hypot(dx, dy);
+      if (dist <= CAPTURE_R) {
+        // Favor anchors ahead (above) of the probe
+        const bias = dy < 30 ? dist * 0.78 : dist * 1.25;
+        if (bias < bestScore) {
+          bestScore = bias;
+          best = a;
+        }
+      }
+    }
+    return best;
+  }
+
+  function attachTether(a) {
+    const dx = probe.x - a.x;
+    const dy = probe.y - a.y;
+    const dist = Math.max(MIN_ORBIT_R, Math.min(MAX_ORBIT_R, Math.hypot(dx, dy)));
+    const angle = Math.atan2(dy, dx);
+    // Cross product of radius and velocity determines natural spin direction
+    const cross = dx * probe.vy - dy * probe.vx;
+    const dir = cross >= 0 ? 1 : -1;
+    const speed = Math.hypot(probe.vx, probe.vy);
+    const baseAng = Math.max(2.9, Math.min(5.6, speed / dist));
+
+    probe.tether = a;
+    probe.orbitR = dist;
+    probe.angle = angle;
+    probe.dir = dir;
+    probe.angSpeed = a.kind === 'boost' ? Math.max(baseAng, 4.4) : baseAng;
+
+    if (!a.visited) {
+      a.visited = true;
+      if (a.id > highestAnchorId) {
+        highestAnchorId = a.id;
+        if (!probe.bounced) {
+          combo = Math.min(10, combo + 1);
+          if (combo > maxCombo) maxCombo = combo;
+        } else {
+          combo = 1;
+        }
+        const pts = (a.kind === 'boost' ? 20 : 10) * combo;
+        score += pts;
+        addFloater(a.x, a.y - 24, '+' + pts + (combo >= 2 ? ' x' + combo : ''), a.kind === 'boost' ? '#ffb830' : '#38e8ff');
+        updateHUD();
+      }
+    }
+    probe.bounced = false;
+    sfxTether(a.kind);
+    spawnParticles(a.x, a.y, a.kind === 'boost' ? '#ffb830' : a.kind === 'unstable' ? '#ff4d6d' : '#38e8ff', 10, 120);
+
+    if (tutStep === 1) {
+      tutStep = 2;
+      livePrompt.classList.remove('show');
+    }
+  }
+
+  function releaseTether() {
+    if (!probe || !probe.tether) return;
+    const a = probe.tether;
+    const tx = -Math.sin(probe.angle) * probe.dir;
+    const ty = Math.cos(probe.angle) * probe.dir;
+    const boostMult = a.kind === 'boost' ? 1.34 : 1.16;
+    const launchSpeed = Math.min(MAX_SPEED, Math.max(330, probe.angSpeed * probe.orbitR * boostMult));
+
+    probe.vx = tx * launchSpeed;
+    probe.vy = ty * launchSpeed;
+    probe.lastAnchorId = a.id;
+    probe.tether = null;
+    a.charge = 0;
+
+    // Slight juice on boost release
+    if (a.kind === 'boost') {
+      hitstop = 0.028;
+      shake = 5.5;
+    } else {
+      shake = 2.2;
+    }
+
+    sfxRelease(combo, a.kind === 'boost');
+    spawnParticles(probe.x, probe.y, a.kind === 'boost' ? '#ffb830' : '#7ceeff', a.kind === 'boost' ? 18 : 11, a.kind === 'boost' ? 230 : 150);
+
+    if (tutStep === 0) {
+      tutStep = 1;
+      livePrompt.textContent = 'HOLD NEAR NEXT ANCHOR TO TETHER';
+    }
+  }
+
+  function onPressStart() {
+    initAudio();
+    if (state === 'title') {
+      startGame();
+      return;
+    }
+    if (state === 'over') {
+      if (performance.now() - overAt > 360) startGame();
+      return;
+    }
+    if (state === 'playing') {
+      holding = true;
+      if (!probe.tether) {
+        const a = findBestAnchor();
+        if (a) attachTether(a);
+      }
+    }
+  }
+
+  function onPressEnd() {
+    if (state !== 'playing') return;
+    holding = false;
+    if (probe && probe.tether) releaseTether();
+  }
+
+  // Controls: Spacebar, Mouse, Touch
+  window.addEventListener('keydown', (e) => {
+    if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW') {
+      e.preventDefault();
+      if (!e.repeat) onPressStart();
+    }
+  });
+  window.addEventListener('keyup', (e) => {
+    if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW') {
+      e.preventDefault();
+      onPressEnd();
+    }
+  });
+
+  canvas.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    onPressStart();
+  });
+  window.addEventListener('pointerup', () => onPressEnd());
+  window.addEventListener('pointercancel', () => onPressEnd());
+
+  // UI Buttons
+  startBtn.addEventListener('click', (e) => { e.stopPropagation(); startGame(); });
+  retryBtn.addEventListener('click', (e) => { e.stopPropagation(); startGame(); });
+  muteBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    muted = !muted;
+    store.set('starsling_muted', muted ? '1' : '0');
+    updateMuteIcon();
+    if (!muted) { initAudio(); playTone(523.25, 0.12, 'sine', 0.08, 1.15); }
+  });
+
+  function setMode(m) {
+    mode = m;
+    syncModeUI();
+  }
+  modeEndless.addEventListener('click', (e) => { e.stopPropagation(); setMode('endless'); });
+  modeDaily.addEventListener('click', (e) => { e.stopPropagation(); setMode('daily'); });
+  overEndless.addEventListener('click', (e) => { e.stopPropagation(); setMode('endless'); });
+  overDaily.addEventListener('click', (e) => { e.stopPropagation(); setMode('daily'); });
+
+  function update(dt) {
+    time += dt;
+    if (shake > 0) shake = Math.max(0, shake - dt * 28);
+    if (hitstop > 0) { hitstop = Math.max(0, hitstop - dt); return; }
+
+    // Update particles & floaters even on title/over screens
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const p = particles[i];
+      p.x += p.vx * dt; p.y += p.vy * dt;
+      p.vx *= 0.96; p.vy *= 0.96;
+      p.life -= dt;
+      if (p.life <= 0) particles.splice(i, 1);
+    }
+    for (let i = floaters.length - 1; i >= 0; i--) {
+      const f = floaters[i];
+      f.y -= 42 * dt;
+      f.life -= dt;
+      if (f.life <= 0) floaters.splice(i, 1);
+    }
+
+    if (state !== 'playing') {
+      camY -= 18 * dt;
+      return;
+    }
+
+    // Spawn new anchors ahead
+    while (topSpawnY > camY - 1200) spawnNextAnchor();
+    // Prune far-behind anchors and shards
+    const cullY = camY + 650;
+    if (anchors.length > 20 && anchors[0].y > cullY) anchors.shift();
+    for (let i = shards.length - 1; i >= 0; i--) {
+      if (shards[i].y > cullY || shards[i].collected) shards.splice(i, 1);
+    }
+
+    if (probe.tether) {
+      const a = probe.tether;
+      const targetSpeed = a.kind === 'boost' ? 5.9 : a.kind === 'unstable' ? 4.5 : 4.2;
+      probe.angSpeed += (targetSpeed - probe.angSpeed) * Math.min(1, dt * 2.8);
+      probe.angle += probe.angSpeed * probe.dir * dt;
+      // Gently pull orbit radius into sweet spot
+      const desiredR = Math.max(60, Math.min(110, probe.orbitR));
+      probe.orbitR += (desiredR - probe.orbitR) * Math.min(1, dt * 3.5);
+      probe.x = a.x + Math.cos(probe.angle) * probe.orbitR;
+      probe.y = a.y + Math.sin(probe.angle) * probe.orbitR;
+
+      // Update unstable anchor timer
+      if (a.kind === 'unstable') {
+        a.charge += dt / 1.75;
+        if (a.charge >= 1) {
+          spawnParticles(a.x, a.y, '#ff4d6d', 24, 240);
+          endGame('An unstable crimson anchor overloaded!');
+          return;
+        }
+      }
+    } else {
+      // Free flight physics
+      probe.vy += GRAVITY * dt;
+      probe.x += probe.vx * dt;
+      probe.y += probe.vy * dt;
+
+      // Input buffer: auto-tether while holding as soon as an anchor is in range
+      if (holding) {
+        const a = findBestAnchor();
+        if (a) attachTether(a);
+      }
+
+      // Soft energy walls on left & right edges (bank-shots!)
+      const wall = WORLD_W * 0.47;
+      if (probe.x < -wall) {
+        probe.x = -wall;
+        probe.vx = Math.abs(probe.vx) * 0.86;
+        probe.bounced = true;
+        sfxBounce();
+        spawnParticles(probe.x, probe.y, '#38e8ff', 8, 120);
+      } else if (probe.x > wall) {
+        probe.x = wall;
+        probe.vx = -Math.abs(probe.vx) * 0.86;
+        probe.bounced = true;
+        sfxBounce();
+        spawnParticles(probe.x, probe.y, '#38e8ff', 8, 120);
+      }
+    }
+
+    // Trail
+    trail.push({ x: probe.x, y: probe.y, t: 1 });
+    if (trail.length > 26) trail.shift();
+    for (const pt of trail) pt.t -= dt * 2.8;
+
+    // Collect Stardust Shards
+    for (const s of shards) {
+      if (s.collected) continue;
+      if (Math.hypot(probe.x - s.x, probe.y - s.y) < 28) {
+        s.collected = true;
+        shardsCollected++;
+        const pts = 25 * combo;
+        score += pts;
+        sfxShard(combo);
+        spawnParticles(s.x, s.y, '#ffe169', 14, 175);
+        addFloater(s.x, s.y - 12, '+' + pts + ' STARDUST', '#ffe169');
+        updateHUD();
+      }
+    }
+
+    // Smooth camera tracking upward (never scrolls down much so tension builds!)
+    const targetCamY = Math.min(camY, probe.y - 50);
+    camY += (targetCamY - camY) * Math.min(1, dt * 6.5);
+
+    // Check bottom horizon fail
+    const horizonY = camY + (H * 0.36) / scale + 60;
+    if (probe.y > horizonY) {
+      endGame('Drifted past the event horizon.');
+    }
+  }
+
+  function draw() {
+    ctx.save();
+    // Deep space background
+    const bgGrad = ctx.createLinearGradient(0, 0, 0, H);
+    bgGrad.addColorStop(0, '#050812');
+    bgGrad.addColorStop(0.55, '#091224');
+    bgGrad.addColorStop(1, '#101830');
+    ctx.fillStyle = bgGrad;
+    ctx.fillRect(0, 0, W, H);
+
+    // Camera shake
+    if (shake > 0.2) {
+      ctx.translate((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake);
+    }
+
+    // Parallax starfield
+    for (const st of stars) {
+      const sy = ((st.y * H - camY * st.depth * 0.45) % H + H) % H;
+      const sx = st.x * W;
+      const alpha = 0.28 + 0.42 * (0.5 + 0.5 * Math.sin(time * 2.1 + st.tw));
+      ctx.fillStyle = `rgba(205, 232, 255, ${alpha.toFixed(2)})`;
+      ctx.beginPath();
+      ctx.arc(sx, sy, st.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Subtle energy boundary rails
+    const leftWall = toScreenX(-WORLD_W * 0.47);
+    const rightWall = toScreenX(WORLD_W * 0.47);
+    ctx.strokeStyle = 'rgba(56, 232, 255, 0.12)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(leftWall, 0); ctx.lineTo(leftWall, H);
+    ctx.moveTo(rightWall, 0); ctx.lineTo(rightWall, H);
+    ctx.stroke();
+
+    if (state === 'title') {
+      // Ambient preview anchor in background
+      const ax = W * 0.5, ay = H * 0.46;
+      const r = 82 * scale;
+      ctx.strokeStyle = 'rgba(56, 232, 255, 0.18)';
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(ax, ay, r, 0, Math.PI * 2); ctx.stroke();
+      const px = ax + Math.cos(time * 1.7) * r;
+      const py = ay + Math.sin(time * 1.7) * r;
+      ctx.strokeStyle = 'rgba(56, 232, 255, 0.45)';
+      ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(px, py); ctx.stroke();
+      ctx.fillStyle = '#38e8ff';
+      ctx.beginPath(); ctx.arc(ax, ay, 9 * scale, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath(); ctx.arc(px, py, 6 * scale, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+      return;
+    }
+
+    // Candidate anchor highlight while flying
+    const cand = (!probe.tether && state === 'playing') ? findBestAnchor() : null;
+
+    // Draw anchors
+    for (const a of anchors) {
+      const sx = toScreenX(a.x);
+      const sy = toScreenY(a.y);
+      if (sy < -140 || sy > H + 140) continue;
+
+      const color = a.kind === 'boost' ? '#ffb830' : a.kind === 'unstable' ? '#ff4d6d' : '#38e8ff';
+      const pulse = 1 + 0.08 * Math.sin(time * 4 + a.pulse);
+
+      // Capture ring preview on nearest candidate
+      if (cand && cand.id === a.id) {
+        ctx.save();
+        ctx.strokeStyle = 'rgba(56, 232, 255, 0.25)';
+        ctx.setLineDash([6, 6]);
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(sx, sy, CAPTURE_R * 0.46 * scale, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // Outer halo
+      const halo = ctx.createRadialGradient(sx, sy, 2, sx, sy, 34 * scale * pulse);
+      halo.addColorStop(0, color + '55');
+      halo.addColorStop(1, color + '00');
+      ctx.fillStyle = halo;
+      ctx.beginPath();
+      ctx.arc(sx, sy, 34 * scale * pulse, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Unstable overload progress ring
+      if (a.kind === 'unstable' && a.charge > 0) {
+        ctx.strokeStyle = '#ff4d6d';
+        ctx.lineWidth = 3 * scale;
+        ctx.beginPath();
+        ctx.arc(sx, sy, (a.radius + 10) * scale, -Math.PI / 2, -Math.PI / 2 + a.charge * Math.PI * 2);
+        ctx.stroke();
+      }
+
+      // Core ring & dot
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 2 * scale;
+      ctx.beginPath();
+      ctx.arc(sx, sy, (a.radius + 4) * scale * pulse, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(sx, sy, a.radius * 0.58 * scale, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Draw Stardust Shards
+    for (const s of shards) {
+      if (s.collected) continue;
+      const sx = toScreenX(s.x);
+      const sy = toScreenY(s.y);
+      if (sy < -60 || sy > H + 60) continue;
+      const r = (7.5 + Math.sin(time * 5 + s.phase) * 1.4) * scale;
+      ctx.save();
+      ctx.translate(sx, sy);
+      ctx.rotate(time * 2 + s.phase);
+      ctx.fillStyle = '#ffe169';
+      ctx.shadowColor = '#ffb830';
+      ctx.shadowBlur = 12;
+      ctx.beginPath();
+      ctx.moveTo(0, -r); ctx.lineTo(r * 0.7, 0); ctx.lineTo(0, r); ctx.lineTo(-r * 0.7, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // Draw tether beam + tangential aim predictor
+    if (probe && probe.tether && state === 'playing') {
+      const a = probe.tether;
+      const ax = toScreenX(a.x), ay = toScreenY(a.y);
+      const px = toScreenX(probe.x), py = toScreenY(probe.y);
+      const beamColor = a.kind === 'boost' ? '#ffb830' : a.kind === 'unstable' ? '#ff4d6d' : '#38e8ff';
+
+      // Orbit circle guide
+      ctx.strokeStyle = beamColor + '28';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(ax, ay, probe.orbitR * scale, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Glowing tether line
+      ctx.save();
+      ctx.strokeStyle = beamColor;
+      ctx.lineWidth = 2.6 * scale;
+      ctx.shadowColor = beamColor;
+      ctx.shadowBlur = 12;
+      ctx.beginPath();
+      ctx.moveTo(ax, ay);
+      ctx.lineTo(px, py);
+      ctx.stroke();
+      ctx.restore();
+
+      // Tangential release aim indicator
+      const tx = -Math.sin(probe.angle) * probe.dir;
+      const ty = Math.cos(probe.angle) * probe.dir;
+      ctx.save();
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.58)';
+      ctx.setLineDash([5, 6]);
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(px, py);
+      ctx.lineTo(px + tx * 88 * scale, py + ty * 88 * scale);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Probe plasma trail
+    if (trail.length > 1) {
+      for (let i = 1; i < trail.length; i++) {
+        const p0 = trail[i - 1], p1 = trail[i];
+        const alpha = Math.max(0, (i / trail.length) * 0.72);
+        ctx.strokeStyle = combo >= 3 ? `rgba(255, 196, 70, ${alpha})` : `rgba(56, 232, 255, ${alpha})`;
+        ctx.lineWidth = (i / trail.length) * 7 * scale;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(toScreenX(p0.x), toScreenY(p0.y));
+        ctx.lineTo(toScreenX(p1.x), toScreenY(p1.y));
+        ctx.stroke();
+      }
+    }
+
+    // Draw probe
+    if (probe && state === 'playing') {
+      const px = toScreenX(probe.x), py = toScreenY(probe.y);
+      ctx.save();
+      ctx.fillStyle = '#ffffff';
+      ctx.shadowColor = combo >= 3 ? '#ffb830' : '#38e8ff';
+      ctx.shadowBlur = 18;
+      ctx.beginPath();
+      ctx.arc(px, py, 8.5 * scale, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // Particles
+    for (const p of particles) {
+      const a = Math.max(0, p.life / p.maxLife);
+      ctx.globalAlpha = a;
+      ctx.fillStyle = p.color;
+      ctx.beginPath();
+      ctx.arc(toScreenX(p.x), toScreenY(p.y), p.r * scale, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+
+    // Score floaters
+    ctx.font = `800 ${Math.round(13 * scale)}px system-ui, sans-serif`;
+    ctx.textAlign = 'center';
+    for (const f of floaters) {
+      ctx.globalAlpha = Math.max(0, f.life / f.maxLife);
+      ctx.fillStyle = f.color;
+      ctx.fillText(f.text, toScreenX(f.x), toScreenY(f.y));
+    }
+    ctx.globalAlpha = 1;
+
+    // Bottom danger horizon glow
+    const dangerGrad = ctx.createLinearGradient(0, H - 56, 0, H);
+    dangerGrad.addColorStop(0, 'rgba(255, 77, 109, 0)');
+    dangerGrad.addColorStop(1, 'rgba(255, 77, 109, 0.24)');
+    ctx.fillStyle = dangerGrad;
+    ctx.fillRect(0, H - 56, W, 56);
+
+    ctx.restore();
+  }
+
+  let lastTs = 0;
+  function loop(ts) {
+    const dt = lastTs ? Math.min(0.035, (ts - lastTs) / 1000) : 0.016;
+    lastTs = ts;
+    update(dt);
+    draw();
+    requestAnimationFrame(loop);
+  }
+
+  window.onload = () => {
+    resize();
+    requestAnimationFrame(loop);
+  };
+})();
+</script>
+</body>
+</html>
